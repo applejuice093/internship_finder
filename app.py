@@ -254,7 +254,8 @@ elif st.session_state.app_step == 'results':
             with col_b:
                 color = "#059669" if intern['score'] > 60 else "#d97706"
                 st.markdown(f"<h2 style='color: {color}; text-align: right;'>{intern['score']}% Match</h2>", unsafe_allow_html=True)
-                st.link_button("Apply on MCA Portal ↗", url=intern['apply_url'], use_container_width=True)
+                # Postings loaded from INTERNSHIP_DB_URL can link anywhere, not only the MCA portal.
+                st.link_button("Apply ↗", url=intern['apply_url'], use_container_width=True)
 
     st.write("")
     if st.button("🔄 Start New Analysis", use_container_width=True):

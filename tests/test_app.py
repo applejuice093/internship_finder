@@ -83,3 +83,14 @@ def test_validation_score_reports_percentage(app):
     score = app.session_state.quiz_state["score"]
     assert app.metric[0].value == f"{score} / 3"
     assert app.metric[0].delta == f"{round(100 * score / 3)}% correct"
+
+
+def test_results_apply_button_label_is_portal_neutral(app):
+    start_analysis(app)
+    for _ in range(3):
+        radio = app.radio[0]
+        radio.set_value(radio.options[0]).run()
+        app.button[0].click().run()
+    assert not app.exception
+    labels = [el.proto.label for el in app.get("link_button")]
+    assert labels and all(label == "Apply ↗" for label in labels)
