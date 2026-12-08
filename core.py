@@ -207,12 +207,17 @@ SUPPORTED_RESUME_TYPES = ["pdf", "docx"]
 MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB upload cap before parsing
 
 
+def _format_mb(num_bytes):
+    """Human-readable size, e.g. 5242880 -> '5.0 MB'."""
+    return f"{num_bytes / (1024 * 1024):.1f} MB"
+
+
 def assert_resume_size_ok(file_bytes, limit=MAX_RESUME_BYTES):
     """Raise ValueError when an upload exceeds the resume size limit."""
     size = len(file_bytes)
     if size > limit:
         raise ValueError(
-            f"Resume is too large ({size} bytes). Maximum allowed is {limit} bytes (5 MB)."
+            f"Resume is too large ({_format_mb(size)}). Maximum allowed is {_format_mb(limit)}."
         )
 
 

@@ -69,3 +69,8 @@ def test_assert_resume_size_ok_accepts_small_files():
 def test_assert_resume_size_ok_rejects_oversize_files():
     with pytest.raises(ValueError, match="too large"):
         assert_resume_size_ok(b"x" * 100, limit=50)
+
+
+def test_size_error_message_reports_the_actual_limit():
+    with pytest.raises(ValueError, match=r"6\.0 MB\)\. Maximum allowed is 2\.0 MB"):
+        assert_resume_size_ok(b"x" * (6 * 1024 * 1024), limit=2 * 1024 * 1024)
