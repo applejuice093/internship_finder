@@ -15,6 +15,7 @@ from core import (
     parse_questions,
     rag_semantic_search,
     read_resume_text,
+    redact_secret,
     shared_skills,
 )
 
@@ -102,7 +103,10 @@ def generate_dynamic_questions(skills, api_key, num_questions=3):
 
         return parse_questions(response.text, limit=num_questions)
     except Exception as e:  # network, quota, bad key or unusable response
-        add_notice(f"AI question generation failed ({e}). Using the built-in question bank instead.")
+        add_notice(
+            f"AI question generation failed ({redact_secret(e, api_key)}). "
+            "Using the built-in question bank instead."
+        )
         return OFFLINE_QUESTIONS[:num_questions]
 
 def read_file_smart(uploaded_file):

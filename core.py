@@ -203,6 +203,18 @@ def parse_questions(response_text: str, limit: Optional[int] = None) -> list[dic
     return questions
 
 
+def redact_secret(message, secret):
+    """Replace every occurrence of secret in message with '***'.
+
+    Client libraries sometimes echo the request URL (including ?key=...)
+    in exception text; this keeps the API key out of on-screen notices.
+    """
+    text = str(message)
+    if secret:
+        text = text.replace(secret, "***")
+    return text
+
+
 SUPPORTED_RESUME_TYPES = ["pdf", "docx"]
 MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB upload cap before parsing
 

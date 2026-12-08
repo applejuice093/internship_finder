@@ -12,6 +12,7 @@ from core import (
     extract_skills_from_text,
     parse_questions,
     rag_semantic_search,
+    redact_secret,
     shared_skills,
 )
 
@@ -136,3 +137,9 @@ def test_rag_search_non_positive_top_n_returns_nothing(top_n):
 def test_every_alias_points_at_a_known_skill():
     known = {skill for skills in TARGET_SKILLS.values() for skill in skills}
     assert set(SKILL_ALIASES) <= known
+
+
+def test_redact_secret_hides_key_in_error_text():
+    err = RuntimeError("400 for url https://api.example/v1?key=SECRET123")
+    assert redact_secret(err, "SECRET123") == "400 for url https://api.example/v1?key=***"
+    assert redact_secret("no key here", "") == "no key here"
