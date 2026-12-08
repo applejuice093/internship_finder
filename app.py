@@ -214,7 +214,11 @@ elif st.session_state.app_step == 'results':
     st.markdown("<h1>🎯 PM Internship Match Dashboard</h1>", unsafe_allow_html=True)
     
     c1, c2, c3 = st.columns(3)
-    c1.metric("Validation Score", f"{quiz['score']} / {len(quiz['questions'])}", delta="Verified")
+    total_questions = len(quiz['questions'])
+    percent_correct = round(100 * quiz['score'] / total_questions) if total_questions else 0
+    # A fixed "Verified" delta was shown even for 0 / 3; report the real ratio instead.
+    c1.metric("Validation Score", f"{quiz['score']} / {total_questions}",
+              delta=f"{percent_correct}% correct", delta_color="off")
     c2.metric("Extracted Skills", len(data['skills']))
     c3.metric("Profile Status", "Ready for Matching")
     

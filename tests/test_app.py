@@ -72,3 +72,14 @@ def test_oversized_resume_is_rejected(app):
     assert not app.exception
     assert any("too large" in e.value.lower() for e in app.error)
     assert app.session_state.app_step == "upload"
+
+
+def test_validation_score_reports_percentage(app):
+    start_analysis(app)
+    for _ in range(3):
+        radio = app.radio[0]
+        radio.set_value(radio.options[0]).run()
+        app.button[0].click().run()
+    score = app.session_state.quiz_state["score"]
+    assert app.metric[0].value == f"{score} / 3"
+    assert app.metric[0].delta == f"{round(100 * score / 3)}% correct"
