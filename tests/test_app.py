@@ -94,3 +94,11 @@ def test_results_apply_button_label_is_portal_neutral(app):
     assert not app.exception
     labels = [el.proto.label for el in app.get("link_button")]
     assert labels and all(label == "Apply ↗" for label in labels)
+
+
+def test_stale_question_index_does_not_crash(app):
+    start_analysis(app)
+    app.session_state.quiz_state["current_q"] = 99  # e.g. left over from a longer quiz
+    app.run()
+    assert not app.exception
+    assert app.radio[0].options

@@ -183,7 +183,8 @@ elif st.session_state.app_step == 'quiz':
             st.session_state.app_step = 'upload'
             st.rerun()
     else:
-        idx = st.session_state.quiz_state['current_q']
+        # Clamp in case session state is stale (e.g. questions replaced mid-quiz).
+        idx = min(st.session_state.quiz_state['current_q'], len(qs) - 1)
         progress = (idx) / len(qs)
         st.progress(progress, text=f"Evaluating Skill Confidence: Question {idx + 1} of {len(qs)}")
         
