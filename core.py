@@ -46,6 +46,28 @@ def _is_http_url(value):
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
+TEXT_INTERNSHIP_FIELDS = ("title", "company", "location", "education", "description")
+
+
+def _is_valid_posting(item):
+    """True when item has every required field with the expected types.
+
+    Text fields must be non-empty strings and skills must be a list of
+    strings; otherwise the TF-IDF corpus builder (which joins skills and
+    formats these fields) would crash or index junk such as "None".
+    """
+    if not isinstance(item, dict):
+        return False
+    if not all(field in item for field in REQUIRED_INTERNSHIP_FIELDS):
+        return False
+    if not all(isinstance(item[field], str) and item[field].strip() for field in TEXT_INTERNSHIP_FIELDS):
+        return False
+    skills = item["skills"]
+    if not isinstance(skills, list) or not all(isinstance(skill, str) for skill in skills):
+        return False
+    return _is_http_url(item["apply_url"])
+
+
 def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list[dict[str, Any]], Optional[str]]:
     """Return internship postings from a JSON URL, or the built-in list.
 
@@ -83,13 +105,7 @@ def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list
         return BUILTIN_INTERNSHIPS, f"Could not load internships from {url} ({exc})."
     if not isinstance(data, list):
         return BUILTIN_INTERNSHIPS, f"Internship data at {url} is not a JSON list."
-    postings = [
-        item for item in data
-        if isinstance(item, dict)
-        and all(field in item for field in REQUIRED_INTERNSHIP_FIELDS)
-        and isinstance(item["skills"], list)
-        and _is_http_url(item["apply_url"])
-    ]
+    postings = [item for item in data if _is_valid_posting(item)]
     if not postings:
         return BUILTIN_INTERNSHIPS, f"No valid internships found at {url}."
     return postings, None

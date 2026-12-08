@@ -102,3 +102,17 @@ def test_rejects_oversized_remote_payload(monkeypatch):
     postings, error = load_internships("https://example.com/huge.json")
     assert postings is BUILTIN_INTERNSHIPS
     assert "exceeds" in error
+
+
+def test_skips_postings_with_wrong_field_types(monkeypatch):
+    good = dict(BUILTIN_INTERNSHIPS[0], title="Typed OK")
+    numeric_skill = dict(good, title="Numeric skill", skills=["python", 42])
+    null_title = dict(good, title=None)
+    blank_company = dict(good, company="   ")
+    skills_string = dict(good, title="Skills as string", skills="python, sql")
+    monkeypatch.setattr(
+        core.requests, "get", fake_get([good, numeric_skill, null_title, blank_company, skills_string])
+    )
+    postings, error = load_internships("https://example.com/db.json")
+    assert error is None
+    assert postings == [good]
