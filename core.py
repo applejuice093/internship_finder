@@ -24,6 +24,19 @@ TARGET_SKILLS = {
     "Daily_Tooling": ["git", "github", "docker", "aws", "linux", "excel"],
 }
 
+# Common alternative spellings that should count as the canonical skill.
+# "MySQL" and "PostgreSQL" were previously missed entirely because the
+# "sql" token is glued to the vendor name.
+SKILL_ALIASES = {
+    "c++": ["cpp"],
+    "sql": ["mysql", "postgresql", "postgres", "sqlite", "t-sql"],
+    "scikit-learn": ["sklearn", "scikit learn"],
+    "llm": ["llms", "large language model", "large language models"],
+    "react": ["reactjs"],
+    "node": ["nodejs"],
+    "aws": ["amazon web services"],
+}
+
 # Built-in sample postings used as the internship "database".
 BUILTIN_INTERNSHIPS = [
     {"id": 1, "title": "Junior Backend Intern", "company": "TechGram", "location": "Remote", "education": "Graduate", "skills": ["python", "sql", "api"], "description": "Build robust backend APIs using Python and SQL for rural e-governance platforms.", "apply_url": "https://pminternship.mca.gov.in/"},
@@ -236,12 +249,18 @@ def _skill_pattern(skill):
 
 
 def extract_skills_from_text(text: str) -> list[str]:
-    """Return the TARGET_SKILLS mentioned in text, in TARGET_SKILLS order."""
+    """Return the TARGET_SKILLS mentioned in text, in TARGET_SKILLS order.
+
+    A skill also counts when one of its SKILL_ALIASES appears.
+    """
     found = []
     text_lower = text.lower()
     for skills in TARGET_SKILLS.values():
         for skill in skills:
-            if skill not in found and _skill_pattern(skill).search(text_lower):
+            if skill in found:
+                continue
+            spellings = [skill] + SKILL_ALIASES.get(skill, [])
+            if any(_skill_pattern(spelling).search(text_lower) for spelling in spellings):
                 found.append(skill)
     return found
 

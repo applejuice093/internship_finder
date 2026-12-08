@@ -6,6 +6,8 @@ from core import (
     BUILTIN_INTERNSHIPS,
     OFFLINE_QUESTIONS,
     PROFILE_MATCH_BOOST,
+    SKILL_ALIASES,
+    TARGET_SKILLS,
     apply_profile_boost,
     extract_skills_from_text,
     parse_questions,
@@ -27,6 +29,11 @@ from core import (
         ("Flask + MongoDB on Linux", ["flask", "mongodb", "linux"]),
         ("Redis cache and Excel reports", ["redis", "excel"]),
         ("HTML, CSS and Keras", ["html", "css", "keras"]),
+        ("MySQL and PostgreSQL databases", ["sql"]),
+        ("Models with sklearn, served by NodeJS", ["scikit-learn", "node"]),
+        ("Fine-tuned large language models in CPP", ["c++", "llm"]),
+        ("Deployed on Amazon Web Services", ["aws"]),
+        ("NoSQL stores", []),
     ],
 )
 def test_extract_skills(text, expected):
@@ -124,3 +131,8 @@ def test_profile_boost_ignores_case_and_spaces():
 def test_rag_search_non_positive_top_n_returns_nothing(top_n):
     profile = {"location": "Remote", "education": "Graduate"}
     assert rag_semantic_search(profile, ["python"], BUILTIN_INTERNSHIPS, top_n=top_n) == []
+
+
+def test_every_alias_points_at_a_known_skill():
+    known = {skill for skills in TARGET_SKILLS.values() for skill in skills}
+    assert set(SKILL_ALIASES) <= known
