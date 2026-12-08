@@ -68,6 +68,20 @@ def _is_valid_posting(item):
     return _is_http_url(item["apply_url"])
 
 
+def _normalize_posting(item):
+    """Return a copy with trimmed text fields, apply_url and lower-cased skills.
+
+    _is_http_url() accepts "  https://x  " because it strips first, but the
+    untrimmed value was then handed to st.link_button. Skills are lowered so
+    "Python" in remote data matches the lower-case names from the resume.
+    """
+    posting = dict(item)
+    for field in TEXT_INTERNSHIP_FIELDS + ("apply_url",):
+        posting[field] = item[field].strip()
+    posting["skills"] = [skill.strip().lower() for skill in item["skills"] if skill.strip()]
+    return posting
+
+
 def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list[dict[str, Any]], Optional[str]]:
     """Return internship postings from a JSON URL, or the built-in list.
 
@@ -105,7 +119,7 @@ def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list
         return BUILTIN_INTERNSHIPS, f"Could not load internships from {url} ({exc})."
     if not isinstance(data, list):
         return BUILTIN_INTERNSHIPS, f"Internship data at {url} is not a JSON list."
-    postings = [item for item in data if _is_valid_posting(item)]
+    postings = [_normalize_posting(item) for item in data if _is_valid_posting(item)]
     if not postings:
         return BUILTIN_INTERNSHIPS, f"No valid internships found at {url}."
     return postings, None

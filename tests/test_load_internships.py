@@ -116,3 +116,18 @@ def test_skips_postings_with_wrong_field_types(monkeypatch):
     postings, error = load_internships("https://example.com/db.json")
     assert error is None
     assert postings == [good]
+
+
+def test_normalizes_whitespace_and_skill_case(monkeypatch):
+    messy = dict(
+        BUILTIN_INTERNSHIPS[0],
+        title="  ML Intern ",
+        skills=[" Python", "SQL ", "  "],
+        apply_url="  https://example.com/apply  ",
+    )
+    monkeypatch.setattr(core.requests, "get", fake_get([messy]))
+    postings, error = load_internships("https://example.com/db.json")
+    assert error is None
+    assert postings[0]["title"] == "ML Intern"
+    assert postings[0]["skills"] == ["python", "sql"]
+    assert postings[0]["apply_url"] == "https://example.com/apply"
