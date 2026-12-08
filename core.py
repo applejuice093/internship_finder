@@ -289,7 +289,8 @@ def rag_semantic_search(user_profile: dict[str, Any], user_skills: list[str], db
     fitted on an empty corpus (which raises ValueError). Matching location
     or education each add PROFILE_MATCH_BOOST points (score still capped at 99).
     """
-    if not db_jobs:
+    if not db_jobs or top_n <= 0:
+        # A negative top_n would otherwise slice from the end (ranked[:-1]).
         return []
 
     corpus = [f"{j['title']} {j['company']} {j['location']} {' '.join(j['skills'])} {j['description']}" for j in db_jobs]

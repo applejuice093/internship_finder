@@ -118,3 +118,9 @@ def test_profile_boost_ignores_case_and_spaces():
     profile = {"location": "Remote", "education": "Graduate"}
     assert apply_profile_boost(40, job, profile) == 40 + 2 * PROFILE_MATCH_BOOST
     assert apply_profile_boost(40, {"location": None}, profile) == 40
+
+
+@pytest.mark.parametrize("top_n", [0, -1])
+def test_rag_search_non_positive_top_n_returns_nothing(top_n):
+    profile = {"location": "Remote", "education": "Graduate"}
+    assert rag_semantic_search(profile, ["python"], BUILTIN_INTERNSHIPS, top_n=top_n) == []
