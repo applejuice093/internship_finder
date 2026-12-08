@@ -74,3 +74,14 @@ def test_assert_resume_size_ok_rejects_oversize_files():
 def test_size_error_message_reports_the_actual_limit():
     with pytest.raises(ValueError, match=r"6\.0 MB\)\. Maximum allowed is 2\.0 MB"):
         assert_resume_size_ok(b"x" * (6 * 1024 * 1024), limit=2 * 1024 * 1024)
+
+
+def test_merged_docx_cells_are_read_once():
+    document = docx.Document()
+    table = document.add_table(rows=1, cols=3)
+    merged = table.cell(0, 0).merge(table.cell(0, 2))
+    merged.text = "Skills: Docker"
+    buffer = BytesIO()
+    document.save(buffer)
+    text = read_resume_text("cv.docx", buffer.getvalue())
+    assert text.count("Skills: Docker") == 1

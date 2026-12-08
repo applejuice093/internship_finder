@@ -237,7 +237,13 @@ def read_resume_text(filename: str, file_bytes: bytes) -> str:
         # Many resume templates put skills in tables.
         for table in document.tables:
             for row in table.rows:
-                lines.extend(cell.text for cell in row.cells)
+                # python-docx repeats a merged cell once per grid column it
+                # spans; emit each underlying cell only once.
+                seen = set()
+                for cell in row.cells:
+                    if id(cell._tc) not in seen:
+                        seen.add(id(cell._tc))
+                        lines.append(cell.text)
         return "\n".join(lines)
     raise ValueError(f"Unsupported resume type: {filename!r}")
 
