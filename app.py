@@ -100,7 +100,7 @@ def generate_dynamic_questions(skills, api_key, num_questions=3):
             config=types.GenerateContentConfig(response_mime_type="application/json"),
         )
 
-        return parse_questions(response.text)
+        return parse_questions(response.text, limit=num_questions)
     except Exception as e:  # network, quota, bad key or unusable response
         add_notice(f"AI question generation failed ({e}). Using the built-in question bank instead.")
         return OFFLINE_QUESTIONS[:num_questions]

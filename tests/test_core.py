@@ -105,3 +105,9 @@ def test_profile_match_boosts_score():
 def test_shared_skills_preserves_candidate_order_and_dedupes():
     assert shared_skills(["python", "sql", "python", "aws"], ["aws", "python", "docker"]) == ["python", "aws"]
     assert shared_skills(["react"], ["python"]) == []
+
+
+def test_parse_questions_respects_limit():
+    payload = [{"q": f"Q{i}?", "options": ["A", "B"], "a": "A"} for i in range(5)]
+    assert [q["q"] for q in parse_questions(json.dumps(payload), limit=3)] == ["Q0?", "Q1?", "Q2?"]
+    assert len(parse_questions(json.dumps(payload))) == 5

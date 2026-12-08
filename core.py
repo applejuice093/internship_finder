@@ -133,13 +133,16 @@ def _is_valid_question(item):
     )
 
 
-def parse_questions(response_text: str) -> list[dict[str, Any]]:
+def parse_questions(response_text: str, limit: Optional[int] = None) -> list[dict[str, Any]]:
     """Turn the model's text reply into a list of valid question dicts.
 
     Models sometimes wrap the JSON in markdown fences or add a sentence
     before it, and occasionally return a question whose answer is not one
     of its options (which would make it impossible to answer correctly).
     Those questions are dropped. Raises ValueError if nothing usable is left.
+    When limit is given, at most that many questions are returned (models
+    sometimes return more than were asked for, which made the quiz longer
+    than promised).
     """
     clean = response_text.replace("```json", "").replace("```", "").strip()
     start, end = clean.find("["), clean.rfind("]")
@@ -152,6 +155,8 @@ def parse_questions(response_text: str) -> list[dict[str, Any]]:
     questions = [item for item in items if _is_valid_question(item)]
     if not questions:
         raise ValueError("Model response contained no valid questions")
+    if limit is not None:
+        questions = questions[:max(limit, 1)]
     return questions
 
 
