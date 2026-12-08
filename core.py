@@ -114,6 +114,13 @@ def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list
             stream=True,
         )
         response.raise_for_status()
+        # Fail fast when the server already announces an oversized body.
+        declared = getattr(response, "headers", {}).get("Content-Length", "")
+        if declared.isdigit() and int(declared) > MAX_INTERNSHIP_DB_BYTES:
+            return (
+                BUILTIN_INTERNSHIPS,
+                f"Internship data at {url} exceeds {MAX_INTERNSHIP_DB_BYTES} bytes.",
+            )
         # Cap body size so a huge response cannot exhaust memory.
         chunks = []
         total = 0

@@ -5,8 +5,9 @@ from core import BUILTIN_INTERNSHIPS, load_internships
 
 
 class FakeResponse:
-    def __init__(self, payload, status=200, raw_bytes=None):
+    def __init__(self, payload, status=200, raw_bytes=None, headers=None):
         self.payload, self.status = payload, status
+        self.headers = headers or {}
         if raw_bytes is not None:
             self._raw = raw_bytes
         elif isinstance(payload, Exception):
@@ -32,13 +33,13 @@ class FakeResponse:
             yield data[i:i + chunk_size]
 
 
-def fake_get(payload, status=200, raw_bytes=None):
+def fake_get(payload, status=200, raw_bytes=None, headers=None):
     def get(url, timeout, headers=None, stream=False):
         assert timeout > 0  # never hang forever on a slow server
         assert headers and "User-Agent" in headers
         assert "internship-finder" in headers["User-Agent"]
         assert stream is True
-        return FakeResponse(payload, status, raw_bytes=raw_bytes)
+        return FakeResponse(payload, status, raw_bytes=raw_bytes, headers=headers)
     return get
 
 
@@ -131,3 +132,17 @@ def test_normalizes_whitespace_and_skill_case(monkeypatch):
     assert postings[0]["title"] == "ML Intern"
     assert postings[0]["skills"] == ["python", "sql"]
     assert postings[0]["apply_url"] == "https://example.com/apply"
+
+
+def test_rejects_declared_oversized_payload_without_reading_it(monkeypatch):
+    class Boom(FakeResponse):
+        def iter_content(self, chunk_size=64 * 1024):
+            raise AssertionError("body should not be read")
+
+    def get(url, timeout, headers=None, stream=False):
+        return Boom([], headers={"Content-Length": str(core.MAX_INTERNSHIP_DB_BYTES + 1)})
+
+    monkeypatch.setattr(core.requests, "get", get)
+    postings, error = load_internships("https://example.com/huge.json")
+    assert postings is BUILTIN_INTERNSHIPS
+    assert "exceeds" in error
