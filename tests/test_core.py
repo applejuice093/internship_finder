@@ -111,3 +111,10 @@ def test_parse_questions_respects_limit():
     payload = [{"q": f"Q{i}?", "options": ["A", "B"], "a": "A"} for i in range(5)]
     assert [q["q"] for q in parse_questions(json.dumps(payload), limit=3)] == ["Q0?", "Q1?", "Q2?"]
     assert len(parse_questions(json.dumps(payload))) == 5
+
+
+def test_profile_boost_ignores_case_and_spaces():
+    job = {"location": " remote", "education": "GRADUATE "}
+    profile = {"location": "Remote", "education": "Graduate"}
+    assert apply_profile_boost(40, job, profile) == 40 + 2 * PROFILE_MATCH_BOOST
+    assert apply_profile_boost(40, {"location": None}, profile) == 40

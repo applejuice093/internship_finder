@@ -263,12 +263,21 @@ def shared_skills(user_skills, internship_skills):
 PROFILE_MATCH_BOOST = 5
 
 
+def _same_text(a, b):
+    """Case- and whitespace-insensitive equality for profile fields."""
+    return isinstance(a, str) and isinstance(b, str) and a.strip().casefold() == b.strip().casefold()
+
+
 def apply_profile_boost(base_score, internship, user_profile):
-    """Add PROFILE_MATCH_BOOST for matching location/education; cap at 99."""
+    """Add PROFILE_MATCH_BOOST for matching location/education; cap at 99.
+
+    Comparison ignores case and surrounding spaces, so a remote posting with
+    "remote" or "Graduate " still matches the profile's "Remote"/"Graduate".
+    """
     score = base_score
-    if internship.get("location") == user_profile.get("location"):
+    if _same_text(internship.get("location"), user_profile.get("location")):
         score += PROFILE_MATCH_BOOST
-    if internship.get("education") == user_profile.get("education"):
+    if _same_text(internship.get("education"), user_profile.get("education")):
         score += PROFILE_MATCH_BOOST
     return min(score, 99)
 
