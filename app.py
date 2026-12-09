@@ -15,6 +15,7 @@ from core import (
     parse_questions,
     rag_semantic_search,
     read_resume_text,
+    redact_secret,
     shared_skills,
 )
 
@@ -100,9 +101,12 @@ def generate_dynamic_questions(skills, api_key, num_questions=3):
             config=types.GenerateContentConfig(response_mime_type="application/json"),
         )
 
-        return parse_questions(response.text)
+        return parse_questions(response.text, limit=num_questions)
     except Exception as e:  # network, quota, bad key or unusable response
-        add_notice(f"AI question generation failed ({e}). Using the built-in question bank instead.")
+        add_notice(
+            f"AI question generation failed ({redact_secret(e, api_key)}). "
+            "Using the built-in question bank instead."
+        )
         return OFFLINE_QUESTIONS[:num_questions]
 
 def read_file_smart(uploaded_file):
@@ -179,7 +183,8 @@ elif st.session_state.app_step == 'quiz':
             st.session_state.app_step = 'upload'
             st.rerun()
     else:
-        idx = st.session_state.quiz_state['current_q']
+        # Clamp in case session state is stale (e.g. questions replaced mid-quiz).
+        idx = min(st.session_state.quiz_state['current_q'], len(qs) - 1)
         progress = (idx) / len(qs)
         st.progress(progress, text=f"Evaluating Skill Confidence: Question {idx + 1} of {len(qs)}")
         
@@ -210,7 +215,11 @@ elif st.session_state.app_step == 'results':
     st.markdown("<h1>🎯 PM Internship Match Dashboard</h1>", unsafe_allow_html=True)
     
     c1, c2, c3 = st.columns(3)
-    c1.metric("Validation Score", f"{quiz['score']} / {len(quiz['questions'])}", delta="Verified")
+    total_questions = len(quiz['questions'])
+    percent_correct = round(100 * quiz['score'] / total_questions) if total_questions else 0
+    # A fixed "Verified" delta was shown even for 0 / 3; report the real ratio instead.
+    c1.metric("Validation Score", f"{quiz['score']} / {total_questions}",
+              delta=f"{percent_correct}% correct", delta_color="off")
     c2.metric("Extracted Skills", len(data['skills']))
     c3.metric("Profile Status", "Ready for Matching")
     
@@ -246,7 +255,8 @@ elif st.session_state.app_step == 'results':
             with col_b:
                 color = "#059669" if intern['score'] > 60 else "#d97706"
                 st.markdown(f"<h2 style='color: {color}; text-align: right;'>{intern['score']}% Match</h2>", unsafe_allow_html=True)
-                st.link_button("Apply on MCA Portal ↗", url=intern['apply_url'], use_container_width=True)
+                # Postings loaded from INTERNSHIP_DB_URL can link anywhere, not only the MCA portal.
+                st.link_button("Apply ↗", url=intern['apply_url'], use_container_width=True)
 
     st.write("")
     if st.button("🔄 Start New Analysis", use_container_width=True):

@@ -24,6 +24,19 @@ TARGET_SKILLS = {
     "Daily_Tooling": ["git", "github", "docker", "aws", "linux", "excel"],
 }
 
+# Common alternative spellings that should count as the canonical skill.
+# "MySQL" and "PostgreSQL" were previously missed entirely because the
+# "sql" token is glued to the vendor name.
+SKILL_ALIASES = {
+    "c++": ["cpp"],
+    "sql": ["mysql", "postgresql", "postgres", "sqlite", "t-sql"],
+    "scikit-learn": ["sklearn", "scikit learn"],
+    "llm": ["llms", "large language model", "large language models"],
+    "react": ["reactjs"],
+    "node": ["nodejs"],
+    "aws": ["amazon web services"],
+}
+
 # Built-in sample postings used as the internship "database".
 BUILTIN_INTERNSHIPS = [
     {"id": 1, "title": "Junior Backend Intern", "company": "TechGram", "location": "Remote", "education": "Graduate", "skills": ["python", "sql", "api"], "description": "Build robust backend APIs using Python and SQL for rural e-governance platforms.", "apply_url": "https://pminternship.mca.gov.in/"},
@@ -46,6 +59,42 @@ def _is_http_url(value):
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
+TEXT_INTERNSHIP_FIELDS = ("title", "company", "location", "education", "description")
+
+
+def _is_valid_posting(item):
+    """True when item has every required field with the expected types.
+
+    Text fields must be non-empty strings and skills must be a list of
+    strings; otherwise the TF-IDF corpus builder (which joins skills and
+    formats these fields) would crash or index junk such as "None".
+    """
+    if not isinstance(item, dict):
+        return False
+    if not all(field in item for field in REQUIRED_INTERNSHIP_FIELDS):
+        return False
+    if not all(isinstance(item[field], str) and item[field].strip() for field in TEXT_INTERNSHIP_FIELDS):
+        return False
+    skills = item["skills"]
+    if not isinstance(skills, list) or not all(isinstance(skill, str) for skill in skills):
+        return False
+    return _is_http_url(item["apply_url"])
+
+
+def _normalize_posting(item):
+    """Return a copy with trimmed text fields, apply_url and lower-cased skills.
+
+    _is_http_url() accepts "  https://x  " because it strips first, but the
+    untrimmed value was then handed to st.link_button. Skills are lowered so
+    "Python" in remote data matches the lower-case names from the resume.
+    """
+    posting = dict(item)
+    for field in TEXT_INTERNSHIP_FIELDS + ("apply_url",):
+        posting[field] = item[field].strip()
+    posting["skills"] = [skill.strip().lower() for skill in item["skills"] if skill.strip()]
+    return posting
+
+
 def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list[dict[str, Any]], Optional[str]]:
     """Return internship postings from a JSON URL, or the built-in list.
 
@@ -65,6 +114,13 @@ def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list
             stream=True,
         )
         response.raise_for_status()
+        # Fail fast when the server already announces an oversized body.
+        declared = getattr(response, "headers", {}).get("Content-Length", "")
+        if declared.isdigit() and int(declared) > MAX_INTERNSHIP_DB_BYTES:
+            return (
+                BUILTIN_INTERNSHIPS,
+                f"Internship data at {url} exceeds {MAX_INTERNSHIP_DB_BYTES} bytes.",
+            )
         # Cap body size so a huge response cannot exhaust memory.
         chunks = []
         total = 0
@@ -83,13 +139,7 @@ def load_internships(url: Optional[str] = None, timeout: int = 10) -> tuple[list
         return BUILTIN_INTERNSHIPS, f"Could not load internships from {url} ({exc})."
     if not isinstance(data, list):
         return BUILTIN_INTERNSHIPS, f"Internship data at {url} is not a JSON list."
-    postings = [
-        item for item in data
-        if isinstance(item, dict)
-        and all(field in item for field in REQUIRED_INTERNSHIP_FIELDS)
-        and isinstance(item["skills"], list)
-        and _is_http_url(item["apply_url"])
-    ]
+    postings = [_normalize_posting(item) for item in data if _is_valid_posting(item)]
     if not postings:
         return BUILTIN_INTERNSHIPS, f"No valid internships found at {url}."
     return postings, None
@@ -133,13 +183,16 @@ def _is_valid_question(item):
     )
 
 
-def parse_questions(response_text: str) -> list[dict[str, Any]]:
+def parse_questions(response_text: str, limit: Optional[int] = None) -> list[dict[str, Any]]:
     """Turn the model's text reply into a list of valid question dicts.
 
     Models sometimes wrap the JSON in markdown fences or add a sentence
     before it, and occasionally return a question whose answer is not one
     of its options (which would make it impossible to answer correctly).
     Those questions are dropped. Raises ValueError if nothing usable is left.
+    When limit is given, at most that many questions are returned (models
+    sometimes return more than were asked for, which made the quiz longer
+    than promised).
     """
     clean = response_text.replace("```json", "").replace("```", "").strip()
     start, end = clean.find("["), clean.rfind("]")
@@ -152,11 +205,30 @@ def parse_questions(response_text: str) -> list[dict[str, Any]]:
     questions = [item for item in items if _is_valid_question(item)]
     if not questions:
         raise ValueError("Model response contained no valid questions")
+    if limit is not None:
+        questions = questions[:max(limit, 1)]
     return questions
+
+
+def redact_secret(message, secret):
+    """Replace every occurrence of secret in message with '***'.
+
+    Client libraries sometimes echo the request URL (including ?key=...)
+    in exception text; this keeps the API key out of on-screen notices.
+    """
+    text = str(message)
+    if secret:
+        text = text.replace(secret, "***")
+    return text
 
 
 SUPPORTED_RESUME_TYPES = ["pdf", "docx"]
 MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB upload cap before parsing
+
+
+def _format_mb(num_bytes):
+    """Human-readable size, e.g. 5242880 -> '5.0 MB'."""
+    return f"{num_bytes / (1024 * 1024):.1f} MB"
 
 
 def assert_resume_size_ok(file_bytes, limit=MAX_RESUME_BYTES):
@@ -164,7 +236,7 @@ def assert_resume_size_ok(file_bytes, limit=MAX_RESUME_BYTES):
     size = len(file_bytes)
     if size > limit:
         raise ValueError(
-            f"Resume is too large ({size} bytes). Maximum allowed is {limit} bytes (5 MB)."
+            f"Resume is too large ({_format_mb(size)}). Maximum allowed is {_format_mb(limit)}."
         )
 
 
@@ -184,7 +256,13 @@ def read_resume_text(filename: str, file_bytes: bytes) -> str:
         # Many resume templates put skills in tables.
         for table in document.tables:
             for row in table.rows:
-                lines.extend(cell.text for cell in row.cells)
+                # python-docx repeats a merged cell once per grid column it
+                # spans; emit each underlying cell only once.
+                seen = set()
+                for cell in row.cells:
+                    if id(cell._tc) not in seen:
+                        seen.add(id(cell._tc))
+                        lines.append(cell.text)
         return "\n".join(lines)
     raise ValueError(f"Unsupported resume type: {filename!r}")
 
@@ -201,12 +279,18 @@ def _skill_pattern(skill):
 
 
 def extract_skills_from_text(text: str) -> list[str]:
-    """Return the TARGET_SKILLS mentioned in text, in TARGET_SKILLS order."""
+    """Return the TARGET_SKILLS mentioned in text, in TARGET_SKILLS order.
+
+    A skill also counts when one of its SKILL_ALIASES appears.
+    """
     found = []
     text_lower = text.lower()
     for skills in TARGET_SKILLS.values():
         for skill in skills:
-            if skill not in found and _skill_pattern(skill).search(text_lower):
+            if skill in found:
+                continue
+            spellings = [skill] + SKILL_ALIASES.get(skill, [])
+            if any(_skill_pattern(spelling).search(text_lower) for spelling in spellings):
                 found.append(skill)
     return found
 
@@ -228,12 +312,21 @@ def shared_skills(user_skills, internship_skills):
 PROFILE_MATCH_BOOST = 5
 
 
+def _same_text(a, b):
+    """Case- and whitespace-insensitive equality for profile fields."""
+    return isinstance(a, str) and isinstance(b, str) and a.strip().casefold() == b.strip().casefold()
+
+
 def apply_profile_boost(base_score, internship, user_profile):
-    """Add PROFILE_MATCH_BOOST for matching location/education; cap at 99."""
+    """Add PROFILE_MATCH_BOOST for matching location/education; cap at 99.
+
+    Comparison ignores case and surrounding spaces, so a remote posting with
+    "remote" or "Graduate " still matches the profile's "Remote"/"Graduate".
+    """
     score = base_score
-    if internship.get("location") == user_profile.get("location"):
+    if _same_text(internship.get("location"), user_profile.get("location")):
         score += PROFILE_MATCH_BOOST
-    if internship.get("education") == user_profile.get("education"):
+    if _same_text(internship.get("education"), user_profile.get("education")):
         score += PROFILE_MATCH_BOOST
     return min(score, 99)
 
@@ -245,7 +338,8 @@ def rag_semantic_search(user_profile: dict[str, Any], user_skills: list[str], db
     fitted on an empty corpus (which raises ValueError). Matching location
     or education each add PROFILE_MATCH_BOOST points (score still capped at 99).
     """
-    if not db_jobs:
+    if not db_jobs or top_n <= 0:
+        # A negative top_n would otherwise slice from the end (ranked[:-1]).
         return []
 
     corpus = [f"{j['title']} {j['company']} {j['location']} {' '.join(j['skills'])} {j['description']}" for j in db_jobs]

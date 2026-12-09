@@ -11,9 +11,11 @@ recommends the internships whose descriptions best match the profile.
    location, then upload a resume (PDF or DOCX).
 2. **Skill extraction**: the resume text is scanned for known skills
    (Python, C++, SQL, React, Flask, MongoDB, Docker, AWS, Linux, Excel and
-   so on; see `TARGET_SKILLS` in `core.py`).
+   so on; see `TARGET_SKILLS` in `core.py`). Common alternative spellings
+   count too, e.g. MySQL/PostgreSQL → SQL, sklearn → scikit-learn,
+   NodeJS → Node (see `SKILL_ALIASES`).
 3. **Skill assessment**: Gemini writes 3 multiple-choice questions about
-   those skills. Without an API key, or if the AI call fails, a built-in
+   those skills (extra questions in the reply are ignored). Without an API key, or if the AI call fails, a built-in
    question bank is used and the app tells you so.
 4. **Matching**: postings and the candidate profile are turned into TF-IDF
    vectors and ranked by cosine similarity. Matching preferred location or
@@ -53,7 +55,8 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 # then edit .streamlit/secrets.toml and paste your key
 ```
 
-`secrets.toml` and `.env` are git-ignored. Never commit an API key.
+`secrets.toml` and `.env` are git-ignored. Never commit an API key. If an
+AI call fails, the error shown on screen has the key replaced with `***`.
 
 ### Internship data format
 
@@ -74,8 +77,11 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ]
 ```
 
-Postings missing a field, or whose `apply_url` is not an absolute `http://`
-or `https://` URL, are skipped. If the URL can't be loaded (or the payload
+Postings are skipped when a field is missing, a text field is not a
+non-empty string, `skills` is not a list of strings, or `apply_url` is not
+an absolute `http://` or `https://` URL. Kept postings have surrounding
+spaces trimmed and their skills lower-cased, and location/education are
+compared case-insensitively for the profile boost. If the URL can't be loaded (or the payload
 exceeds 2 MB), the app shows a warning and falls back to the six built-in
 sample internships.
 

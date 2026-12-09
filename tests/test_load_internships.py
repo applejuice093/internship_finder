@@ -5,8 +5,9 @@ from core import BUILTIN_INTERNSHIPS, load_internships
 
 
 class FakeResponse:
-    def __init__(self, payload, status=200, raw_bytes=None):
+    def __init__(self, payload, status=200, raw_bytes=None, headers=None):
         self.payload, self.status = payload, status
+        self.headers = headers or {}
         if raw_bytes is not None:
             self._raw = raw_bytes
         elif isinstance(payload, Exception):
@@ -32,13 +33,13 @@ class FakeResponse:
             yield data[i:i + chunk_size]
 
 
-def fake_get(payload, status=200, raw_bytes=None):
+def fake_get(payload, status=200, raw_bytes=None, headers=None):
     def get(url, timeout, headers=None, stream=False):
         assert timeout > 0  # never hang forever on a slow server
         assert headers and "User-Agent" in headers
         assert "internship-finder" in headers["User-Agent"]
         assert stream is True
-        return FakeResponse(payload, status, raw_bytes=raw_bytes)
+        return FakeResponse(payload, status, raw_bytes=raw_bytes, headers=headers)
     return get
 
 
@@ -99,6 +100,49 @@ def test_all_bad_apply_urls_falls_back(monkeypatch):
 def test_rejects_oversized_remote_payload(monkeypatch):
     huge = b"[" + (b"0," * (core.MAX_INTERNSHIP_DB_BYTES // 2)) + b"0]"
     monkeypatch.setattr(core.requests, "get", fake_get([], raw_bytes=huge))
+    postings, error = load_internships("https://example.com/huge.json")
+    assert postings is BUILTIN_INTERNSHIPS
+    assert "exceeds" in error
+
+
+def test_skips_postings_with_wrong_field_types(monkeypatch):
+    good = dict(BUILTIN_INTERNSHIPS[0], title="Typed OK")
+    numeric_skill = dict(good, title="Numeric skill", skills=["python", 42])
+    null_title = dict(good, title=None)
+    blank_company = dict(good, company="   ")
+    skills_string = dict(good, title="Skills as string", skills="python, sql")
+    monkeypatch.setattr(
+        core.requests, "get", fake_get([good, numeric_skill, null_title, blank_company, skills_string])
+    )
+    postings, error = load_internships("https://example.com/db.json")
+    assert error is None
+    assert postings == [good]
+
+
+def test_normalizes_whitespace_and_skill_case(monkeypatch):
+    messy = dict(
+        BUILTIN_INTERNSHIPS[0],
+        title="  ML Intern ",
+        skills=[" Python", "SQL ", "  "],
+        apply_url="  https://example.com/apply  ",
+    )
+    monkeypatch.setattr(core.requests, "get", fake_get([messy]))
+    postings, error = load_internships("https://example.com/db.json")
+    assert error is None
+    assert postings[0]["title"] == "ML Intern"
+    assert postings[0]["skills"] == ["python", "sql"]
+    assert postings[0]["apply_url"] == "https://example.com/apply"
+
+
+def test_rejects_declared_oversized_payload_without_reading_it(monkeypatch):
+    class Boom(FakeResponse):
+        def iter_content(self, chunk_size=64 * 1024):
+            raise AssertionError("body should not be read")
+
+    def get(url, timeout, headers=None, stream=False):
+        return Boom([], headers={"Content-Length": str(core.MAX_INTERNSHIP_DB_BYTES + 1)})
+
+    monkeypatch.setattr(core.requests, "get", get)
     postings, error = load_internships("https://example.com/huge.json")
     assert postings is BUILTIN_INTERNSHIPS
     assert "exceeds" in error

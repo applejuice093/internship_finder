@@ -72,3 +72,33 @@ def test_oversized_resume_is_rejected(app):
     assert not app.exception
     assert any("too large" in e.value.lower() for e in app.error)
     assert app.session_state.app_step == "upload"
+
+
+def test_validation_score_reports_percentage(app):
+    start_analysis(app)
+    for _ in range(3):
+        radio = app.radio[0]
+        radio.set_value(radio.options[0]).run()
+        app.button[0].click().run()
+    score = app.session_state.quiz_state["score"]
+    assert app.metric[0].value == f"{score} / 3"
+    assert app.metric[0].delta == f"{round(100 * score / 3)}% correct"
+
+
+def test_results_apply_button_label_is_portal_neutral(app):
+    start_analysis(app)
+    for _ in range(3):
+        radio = app.radio[0]
+        radio.set_value(radio.options[0]).run()
+        app.button[0].click().run()
+    assert not app.exception
+    labels = [el.proto.label for el in app.get("link_button")]
+    assert labels and all(label == "Apply ↗" for label in labels)
+
+
+def test_stale_question_index_does_not_crash(app):
+    start_analysis(app)
+    app.session_state.quiz_state["current_q"] = 99  # e.g. left over from a longer quiz
+    app.run()
+    assert not app.exception
+    assert app.radio[0].options
